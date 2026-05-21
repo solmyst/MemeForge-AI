@@ -3,13 +3,16 @@
 @tailwind utilities;
 
 :root {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --neon-purple: #a855f7;
-  --neon-cyan: #22d3ee;
-  --neon-pink: #ec4899;
-  --glass-bg: rgba(24, 24, 27, 0.6);
-  --glass-border: rgba(168, 85, 247, 0.15);
+  /* Sumi Craft — solmyst palette */
+  --color-ink: #12121B;
+  --color-ink-soft: #2A2A3D;
+  --color-slate: #4A4A62;
+  --color-fog: #F3EFE8;
+  --color-stone: #E6E0D5;
+  --color-linen: #D3C9B7;
+  --color-ember: #B87C38;
+  --color-ember-deep: #8A5C24;
+  --color-ember-light: #E8C98A;
 }
 
 /* ── Base Reset ── */

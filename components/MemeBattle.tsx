@@ -42,9 +42,10 @@ export default function MemeBattle({ templates, onSoundFX }: MemeBattleProps) {
   const [totalBattles, setTotalBattles] = useState(0);
   const [config, setConfig] = useState<BattleConfig | null>(null);
   const [userApiKey, setUserApiKey] = useState('');
+
   useEffect(() => {
-    const saved = localStorage.getItem('memeBattleCount');
-    if (saved) setTotalBattles(parseInt(saved));
+    const savedCount = localStorage.getItem('memeBattleCount');
+    if (savedCount) setTotalBattles(parseInt(savedCount));
 
     // Fetch model names
     fetch('/api/config')
@@ -119,7 +120,6 @@ export default function MemeBattle({ templates, onSoundFX }: MemeBattleProps) {
       setLoading(false);
     }
   };
-
 
   const handleVote = (side: 'A' | 'B') => {
     if (voted) return;
@@ -255,7 +255,6 @@ export default function MemeBattle({ templates, onSoundFX }: MemeBattleProps) {
           </div>
         </div>
       )}
-
     </div>
   );
 }

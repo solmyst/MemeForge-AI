@@ -33,7 +33,7 @@ Be specific and vivid. Do NOT be generic. Example good output: "A college studen
             'Authorization': `Bearer ${openAiKey}`
           },
           body: JSON.stringify({
-            model: process.env.OPENAI_VISION_MODEL || "gpt-4o",
+            model: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
             messages: [
               {
                 role: "user",
@@ -56,12 +56,54 @@ Be specific and vivid. Do NOT be generic. Example good output: "A college studen
           const data = await res.json();
           description = data.choices[0]?.message?.content?.trim();
           providerUsed = "OpenAI";
-        } else {
-          const err = await res.json();
-          console.error("OpenAI Vision Error:", err);
+          if (err.error?.code === 'insufficient_quota') {
+             console.warn("OpenAI Vision Quota Exceeded. Falling back...");
+             // Don't return, just let it fall through
+          }
         }
       } catch (e) {
         console.error("OpenAI Vision failed, falling back...", e);
+      }
+    }
+
+    // Try Groq Vision Fallback
+    const groqKey = process.env.GROQ_API_KEY;
+    if (!description && groqKey && groqKey.trim() !== "") {
+      try {
+        console.log("📷 [AI VISION] Using Groq Vision (Fallback)");
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${groqKey}`
+          },
+          body: JSON.stringify({
+            model: "llama-3.2-11b-vision-preview",
+            messages: [
+              {
+                role: "user",
+                content: [
+                  { type: "text", text: visionPrompt },
+                  {
+                    type: "image_url",
+                    image_url: {
+                      url: `data:image/jpeg;base64,${image}`
+                    }
+                  }
+                ]
+              }
+            ],
+            max_tokens: 300
+          })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          description = data.choices[0]?.message?.content?.trim();
+          providerUsed = "Groq";
+        }
+      } catch (e) {
+        console.error("Groq Vision failed, falling back...", e);
       }
     }
 

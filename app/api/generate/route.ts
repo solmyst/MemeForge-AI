@@ -132,8 +132,10 @@ STRICT RULES:
         } else {
           const err = await res.json();
           console.error("OpenAI Error:", err);
-          // If it's a quota error, we'll fall through to Groq/Ollama
-          if (res.status !== 429 && res.status !== 401) {
+          if (err.error?.code === 'insufficient_quota') {
+             console.warn("OpenAI Quota Exceeded. Falling back to Groq/Ollama...");
+             // Don't return, just let it fall through
+          } else if (res.status !== 429 && res.status !== 401) {
              throw new Error(`OpenAI error: ${err.error?.message || res.statusText}`);
           }
         }
