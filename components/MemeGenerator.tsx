@@ -62,6 +62,12 @@ export default function MemeGenerator() {
   const [showSettings, setShowSettings] = useState(false);
   const [userApiKey, setUserApiKey] = useState('');
   const [tempApiKey, setTempApiKey] = useState('');
+  const [userGroqKey, setUserGroqKey] = useState('');
+  const [tempGroqApiKey, setTempGroqApiKey] = useState('');
+  const [apiBaseUrl, setApiBaseUrl] = useState('');
+  const [tempApiBaseUrl, setTempApiBaseUrl] = useState('');
+  const [modelName, setModelName] = useState('');
+  const [tempModelName, setTempModelName] = useState('');
 
   // Sound FX
   const { enabled: soundEnabled, setEnabled: setSoundEnabled, playRandomSound } = useSoundFX();
@@ -112,11 +118,26 @@ export default function MemeGenerator() {
     };
     window.addEventListener('beforeinstallprompt', handler);
     
-    // Load API Key from localStorage
+    // Load API configuration from localStorage
     const savedKey = localStorage.getItem('openai_api_key');
     if (savedKey) {
       setUserApiKey(savedKey);
       setTempApiKey(savedKey);
+    }
+    const savedGroqKey = localStorage.getItem('groq_api_key');
+    if (savedGroqKey) {
+      setUserGroqKey(savedGroqKey);
+      setTempGroqApiKey(savedGroqKey);
+    }
+    const savedBase = localStorage.getItem('api_base_url');
+    if (savedBase) {
+      setApiBaseUrl(savedBase);
+      setTempApiBaseUrl(savedBase);
+    }
+    const savedModel = localStorage.getItem('model_name');
+    if (savedModel) {
+      setModelName(savedModel);
+      setTempModelName(savedModel);
     }
 
     return () => window.removeEventListener('beforeinstallprompt', handler);
@@ -283,7 +304,7 @@ export default function MemeGenerator() {
       const descRes = await fetch('/api/describe-photo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: base64, userApiKey }),
+        body: JSON.stringify({ image: base64, userApiKey, userGroqKey, apiBaseUrl, modelName }),
       });
       const { description, error } = await descRes.json();
       if (!descRes.ok) throw new Error(error || 'Failed to describe photo');
@@ -300,7 +321,7 @@ export default function MemeGenerator() {
 
       const img = new Image();
       img.src = dataURL;
-      await new Promise(resolve => img.onload = resolve);
+      await new Promise<void>(resolve => { img.onload = () => resolve(); });
       
       // Match canvas to image for drawing
       canvas.width = img.width;
@@ -389,7 +410,7 @@ export default function MemeGenerator() {
 
       const img = new Image();
       img.src = capturedPreview;
-      await new Promise(resolve => img.onload = resolve);
+      await new Promise<void>(resolve => { img.onload = () => resolve(); });
       
       ctx.drawImage(img, 0, 0);
       drawMemeText(ctx, canvas.width, canvas.height, topText, bottomText);
@@ -463,7 +484,7 @@ export default function MemeGenerator() {
     const res = await fetch('/api/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic: topicStr, humorStyle: styleStr, userApiKey }),
+      body: JSON.stringify({ topic: topicStr, humorStyle: styleStr, userApiKey, userGroqKey, apiBaseUrl, modelName }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Failed to generate');
@@ -485,7 +506,7 @@ export default function MemeGenerator() {
 
         const img = new Image();
         img.src = capturedPreview;
-        await new Promise(resolve => img.onload = resolve);
+        await new Promise<void>(resolve => { img.onload = () => resolve(); });
         
         canvas.width = img.width;
         canvas.height = img.height;
@@ -629,8 +650,14 @@ export default function MemeGenerator() {
   const saveSettings = () => {
     localStorage.setItem('openai_api_key', tempApiKey);
     setUserApiKey(tempApiKey);
+    localStorage.setItem('groq_api_key', tempGroqApiKey);
+    setUserGroqKey(tempGroqApiKey);
+    localStorage.setItem('api_base_url', tempApiBaseUrl);
+    setApiBaseUrl(tempApiBaseUrl);
+    localStorage.setItem('model_name', tempModelName);
+    setModelName(tempModelName);
     setShowSettings(false);
-    alert('Settings saved! Using your OpenAI key for next memes.');
+    alert('Settings saved! Using your custom API configuration.');
   };
 
   const HUMOR_STYLES = [
@@ -733,18 +760,72 @@ export default function MemeGenerator() {
               <div className="space-y-2">
                 <label className="text-sm font-medium text-zinc-300 flex items-center gap-2">
                   <Key size={14} className="text-purple-400" />
-                  OpenAI API Key (Optional)
+                  OpenAI / Cursor API Key (Optional)
                 </label>
                 <input
                   type="password"
                   value={tempApiKey}
                   onChange={(e) => setTempApiKey(e.target.value)}
-                  placeholder="sk-..."
+                  placeholder="sk-... or crsr_..."
                   className="w-full px-4 py-3 bg-zinc-950 border border-zinc-800 rounded-xl text-white placeholder-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
                 />
                 <p className="text-[10px] text-zinc-500 flex items-start gap-1">
                   <Info size={10} className="mt-0.5 shrink-0" />
-                  Stored locally in your browser. Used to power cloud-based generation if Ollama is unavailable.
+                  Stored locally. Supports OpenAI keys (sk-...) or Cursor keys (crsr_...) using the Cursor SDK.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-zinc-300 flex items-center gap-2">
+                  <Key size={14} className="text-purple-400" />
+                  Groq API Key (Optional)
+                </label>
+                <input
+                  type="password"
+                  value={tempGroqApiKey}
+                  onChange={(e) => setTempGroqApiKey(e.target.value)}
+                  placeholder="gsk_..."
+                  className="w-full px-4 py-3 bg-zinc-950 border border-zinc-800 rounded-xl text-white placeholder-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
+                />
+                <p className="text-[10px] text-zinc-500 flex items-start gap-1">
+                  <Info size={10} className="mt-0.5 shrink-0" />
+                  Stored locally. Powers fast, free alternative cloud generation (no custom Base URL needed).
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-zinc-300 flex items-center gap-2">
+                  <Monitor size={14} className="text-purple-400" />
+                  API Base URL (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={tempApiBaseUrl}
+                  onChange={(e) => setTempApiBaseUrl(e.target.value)}
+                  placeholder="https://api.openai.com/v1"
+                  className="w-full px-4 py-3 bg-zinc-950 border border-zinc-800 rounded-xl text-white placeholder-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
+                />
+                <p className="text-[10px] text-zinc-500 flex items-start gap-1">
+                  <Info size={10} className="mt-0.5 shrink-0" />
+                  OpenAI compatible endpoint (e.g. OpenRouter or local proxies).
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-zinc-300 flex items-center gap-2">
+                  <Aperture size={14} className="text-purple-400" />
+                  Model Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={tempModelName}
+                  onChange={(e) => setTempModelName(e.target.value)}
+                  placeholder="gpt-4o-mini"
+                  className="w-full px-4 py-3 bg-zinc-950 border border-zinc-800 rounded-xl text-white placeholder-zinc-700 focus:ring-2 focus:ring-purple-500 outline-none transition-all"
+                />
+                <p className="text-[10px] text-zinc-500 flex items-start gap-1">
+                  <Info size={10} className="mt-0.5 shrink-0" />
+                  Model ID for text/vision tasks (e.g. gpt-4o-mini).
                 </p>
               </div>
 

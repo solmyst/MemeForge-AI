@@ -62,7 +62,7 @@ EXAMPLE JOKES:
 
 export async function POST(req: Request) {
   try {
-    const { topic, humorStyle, model: modelOverride, userApiKey } = await req.json();
+    const { topic, humorStyle, model: modelOverride, userApiKey, userGroqKey, apiBaseUrl, modelName } = await req.json();
 
     if (!topic) {
       return NextResponse.json({ error: "Topic is required" }, { status: 400 });
@@ -94,25 +94,64 @@ STRICT RULES:
 
     // Provider selection logic
     const openAiKey = userApiKey || process.env.OPENAI_API_KEY;
-    const groqKey = process.env.GROQ_API_KEY;
+    const finalBaseUrl = apiBaseUrl || process.env.OPENAI_API_BASE || 'https://api.openai.com/v1';
+    const finalModel = modelName || process.env.OPENAI_MODEL || "gpt-4o-mini";
+    const groqKey = userGroqKey || process.env.GROQ_API_KEY;
     const ollamaBaseUrl = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
     
     let topText = "";
     let bottomText = "";
     let providerUsed = "";
 
-    // Try OpenAI first if key exists
-    if (openAiKey && openAiKey.trim() !== "") {
+    // Try Cursor SDK first if key starts with crsr_
+    if (openAiKey && openAiKey.startsWith('crsr_')) {
       try {
-        console.log("🤖 [AI GENERATE] Using OpenAI");
-        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        console.log("🤖 [AI GENERATE] Using Cursor SDK Agent");
+        const { Agent } = await import('@cursor/sdk');
+        const agent = await Agent.create({
+          apiKey: openAiKey,
+          name: 'memeforge-generator',
+          model: { id: 'auto' },
+          local: { cwd: process.cwd() },
+        });
+
+        try {
+          const run = await agent.send({
+            text: `${systemPrompt}\n\n${userPrompt}`
+          });
+          const result = await run.wait();
+          if (result.status === 'finished' && result.result) {
+            const content = result.result;
+            // Clean up markdown block if returned
+            const cleanContent = content.replace(/```json\n?/, '').replace(/```\n?/, '').trim();
+            const parsed = JSON.parse(cleanContent);
+            topText = parsed.topText;
+            bottomText = parsed.bottomText;
+            providerUsed = "Cursor";
+          } else {
+            throw new Error(result.error?.message || "Agent run failed");
+          }
+        } finally {
+          agent.close();
+        }
+      } catch (e: any) {
+        console.error("Cursor SDK generation failed, falling back...", e);
+      }
+    }
+
+    // Try OpenAI first if key exists (and not already solved by Cursor)
+    if (!topText && openAiKey && openAiKey.trim() !== "") {
+      try {
+        console.log(`🤖 [AI GENERATE] Using Cloud API via ${finalBaseUrl} with model ${finalModel}`);
+        const targetUrl = finalBaseUrl.endsWith('/') ? `${finalBaseUrl}chat/completions` : `${finalBaseUrl}/chat/completions`;
+        const res = await fetch(targetUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${openAiKey}`
           },
           body: JSON.stringify({
-            model: process.env.OPENAI_MODEL || "gpt-4o-mini",
+            model: finalModel,
             messages: [
               { role: "system", content: systemPrompt },
               { role: "user", content: userPrompt }

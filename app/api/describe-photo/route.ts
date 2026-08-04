@@ -4,13 +4,15 @@ export const maxDuration = 300; // Allow 5 minutes for slow vision analysis
 
 export async function POST(req: Request) {
   try {
-    const { image, userApiKey } = await req.json();
+    const { image, userApiKey, userGroqKey, apiBaseUrl, modelName } = await req.json();
 
     if (!image) {
       return NextResponse.json({ error: 'Image is required' }, { status: 400 });
     }
 
     const openAiKey = userApiKey || process.env.OPENAI_API_KEY;
+    const finalBaseUrl = apiBaseUrl || process.env.OPENAI_API_BASE || 'https://api.openai.com/v1';
+    const finalModel = modelName || process.env.OPENAI_VISION_MODEL || "gpt-4o-mini";
     const ollamaBaseUrl = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
     let description = "";
     let providerUsed = "";
@@ -22,18 +24,56 @@ export async function POST(req: Request) {
 4. Is there anything ABSURD, IRONIC, or FUNNY about the scene?
 Be specific and vivid. Do NOT be generic. Example good output: "A college student sitting at a desk at 3AM surrounded by energy drink cans, staring at a laptop with dead eyes and messy hair, looking completely defeated by an assignment."`;
 
-    // Try OpenAI Vision first if key exists
-    if (openAiKey && openAiKey.trim() !== "") {
+    // Try Cursor SDK first if key starts with crsr_
+    if (openAiKey && openAiKey.startsWith('crsr_')) {
       try {
-        console.log("📷 [AI VISION] Using OpenAI Vision");
-        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        console.log("📷 [AI VISION] Using Cursor SDK Agent");
+        const { Agent } = await import('@cursor/sdk');
+        const agent = await Agent.create({
+          apiKey: openAiKey,
+          name: 'memeforge-describer',
+          model: { id: 'auto' },
+          local: { cwd: process.cwd() },
+        });
+
+        try {
+          const run = await agent.send({
+            text: visionPrompt,
+            images: [
+              {
+                data: image,
+                mimeType: "image/jpeg"
+              }
+            ]
+          });
+          const result = await run.wait();
+          if (result.status === 'finished' && result.result) {
+            description = result.result.trim();
+            providerUsed = "Cursor";
+          } else {
+            throw new Error(result.error?.message || "Agent run failed");
+          }
+        } finally {
+          agent.close();
+        }
+      } catch (e: any) {
+        console.error("Cursor SDK vision failed, falling back...", e);
+      }
+    }
+
+    // Try OpenAI Vision first if key exists (and not already solved by Cursor)
+    if (!description && openAiKey && openAiKey.trim() !== "") {
+      try {
+        console.log(`📷 [AI VISION] Using Cloud Vision API via ${finalBaseUrl} with model ${finalModel}`);
+        const targetUrl = finalBaseUrl.endsWith('/') ? `${finalBaseUrl}chat/completions` : `${finalBaseUrl}/chat/completions`;
+        const res = await fetch(targetUrl, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${openAiKey}`
           },
           body: JSON.stringify({
-            model: process.env.OPENAI_VISION_MODEL || "gpt-4o-mini",
+            model: finalModel,
             messages: [
               {
                 role: "user",
@@ -56,9 +96,14 @@ Be specific and vivid. Do NOT be generic. Example good output: "A college studen
           const data = await res.json();
           description = data.choices[0]?.message?.content?.trim();
           providerUsed = "OpenAI";
+        } else {
+          const err = await res.json();
+          console.error("OpenAI Vision Error:", err);
           if (err.error?.code === 'insufficient_quota') {
              console.warn("OpenAI Vision Quota Exceeded. Falling back...");
              // Don't return, just let it fall through
+          } else if (res.status !== 429 && res.status !== 401) {
+             throw new Error(`OpenAI Vision error: ${err.error?.message || res.statusText}`);
           }
         }
       } catch (e) {
@@ -67,7 +112,7 @@ Be specific and vivid. Do NOT be generic. Example good output: "A college studen
     }
 
     // Try Groq Vision Fallback
-    const groqKey = process.env.GROQ_API_KEY;
+    const groqKey = userGroqKey || process.env.GROQ_API_KEY;
     if (!description && groqKey && groqKey.trim() !== "") {
       try {
         console.log("📷 [AI VISION] Using Groq Vision (Fallback)");
