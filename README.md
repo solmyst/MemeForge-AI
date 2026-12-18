@@ -4,6 +4,8 @@
 
 *"It doesn't generate images — it generates generational trauma ⚡"*
 
+**Live:** [solmyst.github.io/MemeForge-AI](https://solmyst.github.io/MemeForge-AI/) (AI features need a local Ollama instance)
+
 ![MemeForge AI Showcase](https://img.shields.io/badge/AI-100%25%20Local-purple?style=for-the-badge) ![Next.js](https://img.shields.io/badge/Next.js-14.2.35-black?style=for-the-badge&logo=next.js) ![Tailwind CSS](https://img.shields.io/badge/Tailwind-3.4.1-38B2AC?style=for-the-badge&logo=tailwind-css)
 
 ---
